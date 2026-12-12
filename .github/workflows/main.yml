@@ -49,6 +49,15 @@ jobs:
         run: |
           yes | buildozer android update || true
 
+      - name: Instalar build-tools 34.0.0 (incluyendo AIDL)
+        run: |
+          SDKMANAGER=$(find "$HOME/.buildozer/android/platform/android-sdk/cmdline-tools" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "No se encontró sdkmanager en cmdline-tools"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$HOME/.buildozer/android/platform/android-sdk" "build-tools;34.0.0"
+
       - name: Compilar APK en modo Release
         run: |
           buildozer -v android release
