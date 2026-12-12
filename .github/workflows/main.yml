@@ -51,7 +51,7 @@ jobs:
 
       - name: Compilar APK en modo Release
         run: |
-          ./buildozer -v android release
+          buildozer -v android release
 
       - name: Subir APK generado como artefacto
         uses: actions/upload-artifact@v4
