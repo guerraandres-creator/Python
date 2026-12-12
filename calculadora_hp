@@ -1,0 +1,295 @@
+import math
+import tkinter as tk
+from tkinter import ttk
+
+
+class CalculadoraHP:
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self.root.title("HP-Style Scientific Calculator")
+        self.root.geometry("430x560")
+        self.root.minsize(390, 500)
+        self.root.configure(bg="#1E2229")
+
+        self.expresion = ""
+        self.deg_mode = True  # True = Grados (DEG), False = Radianes (RAD)
+        self.ultimo_resultado = ""
+
+        self._configurar_estilos()
+        self._construir_interfaz()
+        self._vincular_teclado()
+
+    def _configurar_estilos(self) -> None:
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+
+        style.configure("Main.TFrame", background="#1E2229")
+        style.configure("Display.TFrame", background="#C8D3C5")
+        style.configure(
+            "Modo.TLabel",
+            background="#C8D3C5",
+            foreground="#2B332A",
+            font=("Menlo", 9, "bold"),
+        )
+        style.configure(
+            "SubDisplay.TLabel",
+            background="#C8D3C5",
+            foreground="#3D493C",
+            font=("Menlo", 10),
+        )
+        style.configure(
+            "Pantalla.TLabel",
+            background="#C8D3C5",
+            foreground="#141A14",
+            font=("Menlo", 22, "bold"),
+        )
+
+        # Teclas estilo HP: sobrias, bien contrastadas y diferenciadas por función
+        style.configure(
+            "Num.TButton",
+            background="#3A404A",
+            foreground="#F4F6F9",
+            font=("Helvetica", 13, "bold"),
+            padding=10,
+            borderwidth=1,
+        )
+        style.map("Num.TButton", background=[("active", "#4B5360")])
+
+        style.configure(
+            "Op.TButton",
+            background="#2B303A",
+            foreground="#9AD1FF",
+            font=("Helvetica", 12, "bold"),
+            padding=10,
+            borderwidth=1,
+        )
+        style.map("Op.TButton", background=[("active", "#3A414E")])
+
+        style.configure(
+            "Sci.TButton",
+            background="#242932",
+            foreground="#E2E8F0",
+            font=("Helvetica", 10, "bold"),
+            padding=8,
+            borderwidth=1,
+        )
+        style.map("Sci.TButton", background=[("active", "#343B48")])
+
+        style.configure(
+            "Enter.TButton",
+            background="#D97706",
+            foreground="#FFFFFF",
+            font=("Helvetica", 13, "bold"),
+            padding=10,
+            borderwidth=1,
+        )
+        style.map("Enter.TButton", background=[("active", "#F59E0B")])
+
+        style.configure(
+            "Clear.TButton",
+            background="#7F1D1D",
+            foreground="#FEE2E2",
+            font=("Helvetica", 11, "bold"),
+            padding=9,
+            borderwidth=1,
+        )
+        style.map("Clear.TButton", background=[("active", "#991B1B")])
+
+    def _construir_interfaz(self) -> None:
+        contenedor = ttk.Frame(self.root, style="Main.TFrame", padding=12)
+        contenedor.pack(fill=tk.BOTH, expand=True)
+
+        # Pantalla LCD tipo HP
+        pantalla_marco = ttk.Frame(contenedor, style="Display.TFrame", padding=(12, 8))
+        pantalla_marco.pack(fill=tk.X, pady=(0, 12))
+
+        barra_estado = ttk.Frame(pantalla_marco, style="Display.TFrame")
+        barra_estado.pack(fill=tk.X)
+
+        self.lbl_modo = ttk.Label(barra_estado, text="DEG", style="Modo.TLabel")
+        self.lbl_modo.pack(side=tk.LEFT)
+
+        self.lbl_ans = ttk.Label(barra_estado, text="ANS: 0", style="SubDisplay.TLabel")
+        self.lbl_ans.pack(side=tk.RIGHT)
+
+        self.lbl_expresion = ttk.Label(
+            pantalla_marco,
+            text="",
+            style="SubDisplay.TLabel",
+            anchor="e",
+        )
+        self.lbl_expresion.pack(fill=tk.X, pady=(4, 0))
+
+        self.lbl_pantalla = ttk.Label(
+            pantalla_marco,
+            text="0",
+            style="Pantalla.TLabel",
+            anchor="e",
+        )
+        self.lbl_pantalla.pack(fill=tk.X, pady=(2, 2))
+
+        # Fila superior de utilidades
+        top_grid = ttk.Frame(contenedor, style="Main.TFrame")
+        top_grid.pack(fill=tk.X, pady=(0, 8))
+        for col in range(4):
+            top_grid.columnconfigure(col, weight=1)
+
+        ttk.Button(top_grid, text="DEG/RAD", style="Sci.TButton", command=self.alternar_angulo).grid(
+            row=0, column=0, padx=2, pady=2, sticky="nsew"
+        )
+        ttk.Button(top_grid, text="ANS", style="Sci.TButton", command=lambda: self._agregar("ANS")).grid(
+            row=0, column=1, padx=2, pady=2, sticky="nsew"
+        )
+        ttk.Button(top_grid, text="←", style="Clear.TButton", command=self.borrar_uno).grid(
+            row=0, column=2, padx=2, pady=2, sticky="nsew"
+        )
+        ttk.Button(top_grid, text="CLR", style="Clear.TButton", command=self.limpiar_todo).grid(
+            row=0, column=3, padx=2, pady=2, sticky="nsew"
+        )
+
+        # Teclado científico y numérico
+        teclado = ttk.Frame(contenedor, style="Main.TFrame")
+        teclado.pack(fill=tk.BOTH, expand=True)
+        for col in range(5):
+            teclado.columnconfigure(col, weight=1)
+        for row in range(6):
+            teclado.rowconfigure(row, weight=1)
+
+        botones = [
+            # fila, col, texto, token, estilo
+            (0, 0, "sin", "sin(", "Sci.TButton"),
+            (0, 1, "cos", "cos(", "Sci.TButton"),
+            (0, 2, "tan", "tan(", "Sci.TButton"),
+            (0, 3, "(", "(", "Op.TButton"),
+            (0, 4, ")", ")", "Op.TButton"),
+
+            (1, 0, "ln", "ln(", "Sci.TButton"),
+            (1, 1, "log", "log10(", "Sci.TButton"),
+            (1, 2, "√x", "sqrt(", "Sci.TButton"),
+            (1, 3, "x²", "**2", "Sci.TButton"),
+            (1, 4, "xʸ", "**", "Op.TButton"),
+
+            (2, 0, "π", "pi", "Sci.TButton"),
+            (2, 1, "7", "7", "Num.TButton"),
+            (2, 2, "8", "8", "Num.TButton"),
+            (2, 3, "9", "9", "Num.TButton"),
+            (2, 4, "÷", "/", "Op.TButton"),
+
+            (3, 0, "e", "e", "Sci.TButton"),
+            (3, 1, "4", "4", "Num.TButton"),
+            (3, 2, "5", "5", "Num.TButton"),
+            (3, 3, "6", "6", "Num.TButton"),
+            (3, 4, "×", "*", "Op.TButton"),
+
+            (4, 0, "1/x", "1/(", "Sci.TButton"),
+            (4, 1, "1", "1", "Num.TButton"),
+            (4, 2, "2", "2", "Num.TButton"),
+            (4, 3, "3", "3", "Num.TButton"),
+            (4, 4, "−", "-", "Op.TButton"),
+
+            (5, 0, "+/−", "NEG", "Op.TButton"),
+            (5, 1, "0", "0", "Num.TButton"),
+            (5, 2, ".", ".", "Num.TButton"),
+            (5, 3, "+", "+", "Op.TButton"),
+            (5, 4, "ENTER", "EVAL", "Enter.TButton"),
+        ]
+
+        for fila, col, texto, token, estilo in botones:
+            if token == "EVAL":
+                cmd = self.calcular
+            elif token == "NEG":
+                cmd = self.cambiar_signo
+            else:
+                cmd = lambda t=token: self._agregar(t)
+
+            ttk.Button(teclado, text=texto, style=estilo, command=cmd).grid(
+                row=fila, column=col, padx=2, pady=2, sticky="nsew"
+            )
+
+    def _vincular_teclado(self) -> None:
+        self.root.bind("<Key>", self._manejar_tecla)
+        self.root.bind("<Return>", lambda _e: self.calcular())
+        self.root.bind("<BackSpace>", lambda _e: self.borrar_uno())
+        self.root.bind("<Escape>", lambda _e: self.limpiar_todo())
+
+    def _manejar_tecla(self, event: tk.Event) -> None:
+        char = event.char
+        if char in "0123456789+-*/().":
+            self._agregar(char)
+
+    def alternar_angulo(self) -> None:
+        self.deg_mode = not self.deg_mode
+        self.lbl_modo.config(text="DEG" if self.deg_mode else "RAD")
+
+    def limpiar_todo(self) -> None:
+        self.expresion = ""
+        self.lbl_expresion.config(text="")
+        self.lbl_pantalla.config(text="0")
+
+    def borrar_uno(self) -> None:
+        self.expresion = self.expresion[:-1]
+        self._actualizar_pantalla()
+
+    def cambiar_signo(self) -> None:
+        if not self.expresion:
+            self.expresion = "-"
+        elif self.expresion.startswith("-"):
+            self.expresion = self.expresion[1:]
+        else:
+            self.expresion = f"-({self.expresion})"
+        self._actualizar_pantalla()
+
+    def _agregar(self, token: str) -> None:
+        self.expresion += token
+        self._actualizar_pantalla()
+
+    def _actualizar_pantalla(self) -> None:
+        self.lbl_expresion.config(text=self.expresion)
+        self.lbl_pantalla.config(text=self.expresion if self.expresion else "0")
+
+    def _trig(self, fn, x: float) -> float:
+        return fn(math.radians(x) if self.deg_mode else x)
+
+    def calcular(self) -> None:
+        if not self.expresion.strip():
+            return
+
+        contexto = {
+            "__builtins__": {},
+            "pi": math.pi,
+            "e": math.e,
+            "ANS": float(self.ultimo_resultado) if self.ultimo_resultado else 0.0,
+            "sin": lambda x: self._trig(math.sin, x),
+            "cos": lambda x: self._trig(math.cos, x),
+            "tan": lambda x: self._trig(math.tan, x),
+            "ln": math.log,
+            "log10": math.log10,
+            "sqrt": math.sqrt,
+        }
+
+        try:
+            resultado = eval(self.expresion, contexto)
+            if isinstance(resultado, float) and abs(resultado) < 1e-12:
+                resultado = 0.0
+            texto_res = f"{resultado:.10g}" if isinstance(resultado, float) else str(resultado)
+            self.lbl_expresion.config(text=self.expresion)
+            self.lbl_pantalla.config(text=texto_res)
+            self.lbl_ans.config(text=f"ANS: {texto_res}")
+            self.ultimo_resultado = texto_res
+            self.expresion = texto_res
+        except ZeroDivisionError:
+            self.lbl_pantalla.config(text="Err: Div/0")
+            self.expresion = ""
+        except Exception:
+            self.lbl_pantalla.config(text="Error")
+            self.expresion = ""
+
+
+def main() -> None:
+    root = tk.Tk()
+    CalculadoraHP(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
