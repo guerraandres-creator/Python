@@ -1,70 +1,42 @@
-name: Compilar APK Release con Buildozer
+name: Compilar APK con Buildozer
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
-  build-android-release:
+  build-android:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Descargar repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configurar Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Instalar dependencias del sistema para Buildozer y Android SDK/NDK
+      - name: Instalar dependencias del sistema
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            git zip unzip openjdk-17-jdk python3-pip \
-            autoconf libtool pkg-config zlib1g-dev \
-            libncurses-dev libtinfo6 cmake libffi-dev \
-            libssl-dev automake build-essential ccache \
-            libltdl-dev
+          sudo apt-get install -y git zip unzip openjdk-17-jdk \
+            autoconf libtool pkg-config zlib1g-dev libncurses-dev \
+            libtinfo6 cmake libffi-dev libssl-dev automake \
+            build-essential ccache libltdl-dev
 
-      - name: Cachear directorio global de Buildozer (.buildozer)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.buildozer
-            .buildozer
-          key: ${{ runner.os }}-buildozer-${{ hashFiles('buildozer.spec') }}
-          restore-keys: |
-            ${{ runner.os }}-buildozer-
-
-      - name: Instalar Buildozer y Cython
+      - name: Instalar Buildozer
         run: |
           python -m pip install --upgrade pip wheel setuptools
           pip install buildozer cython
 
-      - name: Aceptar licencias de Android SDK automáticamente
+      - name: Compilar APK
         run: |
-          yes | buildozer android update || true
+          test -f buildozer.spec || { echo "Falta buildozer.spec en la raíz del repositorio"; exit 1; }
+          sed -i 's/^#\? *android.accept_sdk_license *=.*/android.accept_sdk_license = True/' buildozer.spec
+          grep -q '^android.accept_sdk_license = True' buildozer.spec || sed -i '/^\[app\]/a android.accept_sdk_license = True' buildozer.spec
+          buildozer -v android debug
 
-      - name: Instalar build-tools 34.0.0 (incluyendo AIDL)
-        run: |
-          SDKMANAGER=$(find "$HOME/.buildozer/android/platform/android-sdk/cmdline-tools" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
-          if [ -z "$SDKMANAGER" ]; then
-            echo "No se encontró sdkmanager en cmdline-tools"
-            exit 1
-          fi
-          yes | "$SDKMANAGER" --sdk_root="$HOME/.buildozer/android/platform/android-sdk" "build-tools;34.0.0"
-
-      - name: Compilar APK en modo Release
-        run: |
-          buildozer -v android release
-
-      - name: Subir APK generado como artefacto
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: app-release-apk
+          name: app-apk
           path: bin/*.apk
           if-no-files-found: error
