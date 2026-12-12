@@ -30,9 +30,23 @@ jobs:
 
       - name: Compilar APK
         run: |
-          test -f buildozer.spec || { echo "Falta buildozer.spec en la raíz del repositorio"; exit 1; }
-          sed -i 's/^#\? *android.accept_sdk_license *=.*/android.accept_sdk_license = True/' buildozer.spec
-          grep -q '^android.accept_sdk_license = True' buildozer.spec || sed -i '/^\[app\]/a android.accept_sdk_license = True' buildozer.spec
+          test -f buildozer.spec || { echo "Falta buildozer.spec"; exit 1; }
+
+          # 1. Primera pasada: solo para que descargue el SDK (puede fallar)
+          sed -i '/^#\? *android\.accept_sdk_license *=/d; /^#\? *android\.skip_update *=/d' buildozer.spec
+          sed -i '/^\[app\]/a android.accept_sdk_license = True' buildozer.spec
+          buildozer -v android debug || true
+
+          # 2. Instalar versiones estables
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          API=$(sed -n 's/^android\.api *= *\([0-9]*\).*/\1/p' buildozer.spec)
+          API=${API:-31}
+          yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" \
+            "platform-tools" "build-tools;34.0.0" "platforms;android-$API" || true
+          test -x "$SDK/build-tools/34.0.0/aidl" || { echo "No se instaló build-tools"; exit 1; }
+
+          # 3. Compilar sin que actualice el SDK
+          sed -i '/^\[app\]/a android.skip_update = True' buildozer.spec
           buildozer -v android debug
 
       - uses: actions/upload-artifact@v4
